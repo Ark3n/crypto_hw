@@ -9,3 +9,14 @@ class ResetFilter extends CryptoEvent {}
 class FilterTopTen extends CryptoEvent {}
 
 class FilterFall extends CryptoEvent {}
+
+class ClearCache extends CryptoEvent {}
+
+class ToggleFavorite extends CryptoEvent {
+  final String id;
+  ToggleFavorite(this.id);
+}
+
+class FilterFavorites extends CryptoEvent {}
+
+class ClearAllFavorites extends CryptoEvent {}

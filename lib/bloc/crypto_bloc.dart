@@ -1,7 +1,6 @@
 import 'package:crypto_bloc/bloc/crypto_event.dart';
 import 'package:crypto_bloc/bloc/crypto_state.dart';
 import 'package:crypto_bloc/crypto_repository.dart';
-import 'package:crypto_bloc/models/crypto_model.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 class CryptoBloc extends Bloc<CryptoEvent, CryptoState> {
@@ -9,14 +8,23 @@ class CryptoBloc extends Bloc<CryptoEvent, CryptoState> {
 
   CryptoBloc(this.cryptoRepository) : super(const CryptoState()) {
     on<LoadCryptoData>((event, emit) async {
-      emit(state.copyWith(isLoading: false, error: null));
+      final localData = cryptoRepository.getLocalCryptoData();
+      if (localData.isNotEmpty) {
+        emit(
+          state.copyWith(cryptoList: localData, isLoading: false, error: null),
+        );
+      } else {
+        emit(state.copyWith(isLoading: true, error: null));
 
-      try {
-        final data = await cryptoRepository.fetchCryptoData();
-        emit(state.copyWith(cryptoList: data, isLoading: false));
-      } catch (e) {
-        print(e);
-        emit(state.copyWith(error: e.toString(), isLoading: false));
+        await Future.delayed(Duration(seconds: 5));
+
+        try {
+          final data = await cryptoRepository.fetchCryptoData();
+          emit(state.copyWith(cryptoList: data, isLoading: false));
+        } catch (e) {
+          print(e);
+          emit(state.copyWith(error: e.toString(), isLoading: false));
+        }
       }
     });
 
@@ -40,11 +48,12 @@ class CryptoBloc extends Bloc<CryptoEvent, CryptoState> {
           b.percentChange24h,
         ).compareTo(double.parse(a.percentChange24h)),
       );
-      final topTen = sortedList.take(3).toList();
+      final topTen = sortedList.take(10).toList();
       emit(state.copyWith(cryptoList: topTen));
     });
 
     on<FilterFall>((event, emit) {
+      add(LoadCryptoData());
       final fallList = List.of(state.cryptoList);
       fallList.sort(
         (a, b) => double.parse(
@@ -52,6 +61,32 @@ class CryptoBloc extends Bloc<CryptoEvent, CryptoState> {
         ).compareTo(double.parse(b.percentChange24h)),
       );
       emit(state.copyWith(cryptoList: fallList.toList()));
+    });
+
+    on<ClearCache>((event, emit) async {
+      await cryptoRepository.clearCache();
+
+      emit(state.copyWith(cryptoList: []));
+    });
+
+    on<ToggleFavorite>((event, emit) {
+      final currentFavorites = Set<String>.from(state.favoritesIds);
+      if (currentFavorites.contains(event.id)) {
+        currentFavorites.remove(event.id);
+      } else {
+        currentFavorites.add(event.id);
+      }
+      cryptoRepository.toggleFavorite(event.id);
+      emit(state.copyWith(favoritesIds: currentFavorites));
+    });
+
+    on<FilterFavorites>((event, emit) {
+      emit(state.copyWith(showOnlyFavorites: !state.showOnlyFavorites));
+    });
+
+    on<ClearAllFavorites>((event, emit) {
+      cryptoRepository.clearFavorites();
+      emit(state.copyWith(favoritesIds: {}));
     });
   }
 }
